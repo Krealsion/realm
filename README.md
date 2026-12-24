@@ -44,22 +44,20 @@ turn too, and goes on in a newer version. **Begin a new realm** is in the town (
 
 ## Build it
 
-On Windows, with the C++ tools of Visual Studio 2026, CMake 4.2 or newer and Git. You need the source of WeaverOS, and for the
-boxed .zip the [wasi-sdk](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-34), unpacked somewhere. Say once
-where they are:
+You need the source of WeaverOS, which its installer for builders brings along, and Python. In the folder of WeaverOS, with the
+folder of this game:
 
 ```powershell
-$env:WEAVEROS_DIR = "C:\src\WeaverOS"; $env:LIVING_WASI_SDK = "C:\src\wasi-sdk-34.0-x86_64-windows"
+python weaveros.py needs applications
 ```
-
-Then, in this folder:
-
 ```powershell
-cmake --workflow zip
+python weaveros.py make C:\src\realm
 ```
 
-That makes `build\pieces\realm.zip`. What it stands on is fetched: [stands-on.json](stands-on.json) names
-[zengine-parts](https://github.com/Krealsion/zengine-parts) at one commit, which names Zengine, which names Loom.
+The first shows what is missing for building applications, and gets it after one yes. The second builds the game for the box in a
+minute or two, and says how it is loaded, and where `realm.zip` is. No Visual Studio is wanted. What the game stands on is
+fetched: [stands-on.json](stands-on.json) names [zengine-parts](https://github.com/Krealsion/zengine-parts) at one commit, which names Zengine,
+which names Loom.
 
 ## Change it
 
@@ -70,23 +68,14 @@ That makes `build\pieces\realm.zip`. What it stands on is fetched: [stands-on.js
 | [plan.cpp](plan.cpp), [timeline.hpp](timeline.hpp) | the turn: each hero's way, and the seconds committed. With each commitment the turn is played again from its start |
 | [realm.cpp](realm.cpp), with `draw`, `menus` and `camera` | what the player sees and does |
 
-Build it native and load it once, and it changes in its window each time you build:
-
-```powershell
-cmake -S . -B build -DWEAVEROS_DIR=C:\src\WeaverOS
-```
-```powershell
-cmake --build build --config Release --parallel
-```
-```text
-load realm "C:\src\realm\build\Release\realm.dll" --watch
-```
+Load what `make` built once, with the line it says, and the window changes each time you `make` it again.
 
 - **What is kept is found by names:** `realm`, under which it is loaded, the class `Realm`, and every name under a `ZEN_KEEP`.
   Leave them, or the realms that people are in are lost.
 - **A box ends an update after 200 million steps.** So a turn that has to be played again is played in parts, over several updates.
-- **Its tests:** `ctest --test-dir build -C Release -L realm --output-on-failure`. They play it without a window.
-  `python tests/in_a_session.py <WeaverOS> build` tries the boxed one in a session of its own.
+- **Its tests** play it without a window. They want Visual Studio's C++ tools: `cmake -S . -B build -DWEAVEROS_DIR=C:\src\WeaverOS`,
+  `cmake --build build --config Release --parallel`, and `ctest --test-dir build -C Release -L realm --output-on-failure`. Then
+  `python tests/in_a_session.py C:\src\WeaverOS build` tries the boxed one too, where `-DLIVING_WASI_SDK` was given, in a session of its own.
 - **Is it too hard now, or too easy?** `realm-balance` plays whole realms by a plain policy, a line for each day.
 
 ## What is in it, and from whom
