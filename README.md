@@ -73,7 +73,8 @@ Load what `make` built once, with the line it says, and the window changes each 
 - **What is kept is found by names:** `realm`, under which it is loaded, the class `Realm`, and every name under a `ZEN_KEEP`.
   Leave them, or the realms that people are in are lost.
 - **A box ends an update after 200 million steps.** So a turn that has to be played again is played in parts, over several updates.
-- **Its tests** play it without a window. They want Visual Studio's C++ tools: `cmake -S . -B build -DWEAVEROS_DIR=C:\src\WeaverOS`,
+- **Its tests** play it without a window. They want a compiler of their own: Visual Studio's C++ tools, or on Linux GCC 14, which
+  WeaverOS's `weaveros.py needs build` gets and `weaveros.py needs --shell` names for CMake. `cmake -S . -B build -DWEAVEROS_DIR=C:\src\WeaverOS`,
   `cmake --build build --config Release --parallel`, and `ctest --test-dir build -C Release -L realm --output-on-failure`. Then
   `python tests/in_a_session.py C:\src\WeaverOS build` tries the boxed one too, where `-DLIVING_WASI_SDK` was given, in a session of its own.
 - **Is it too hard now, or too easy?** `realm-balance` plays whole realms by a plain policy, a line for each day.
