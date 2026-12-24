@@ -631,7 +631,7 @@ private:
   // The turn is played again from where something of it changed, as far as it is shown: 24 seconds of it, when a hero is
   // committed after another, or new code takes the realm over. That is many times what a box lets one update do. So it is
   // played in parts, some in each update, and until it is there the world stays as it was shown last.
-  static inline std::uint64_t most_an_update = 60'000'000; ///< of `worked_out`
+  static inline std::uint64_t most_an_update = 45'000'000; ///< of `worked_out`: some 90 of a box's 200 million
   std::uint64_t update_began = 0;
   bool behind = true;          ///< the turn is not played yet as far as it is to be shown
   std::optional<World> before; ///< what is shown meanwhile; nothing: as far as it has come
