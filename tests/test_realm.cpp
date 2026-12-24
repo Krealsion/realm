@@ -128,7 +128,7 @@ ZEN_TEST("while a turn is played again, what was shown last stays, and the play 
   ZEN_CHECK_SAME(p.trouble(), "");
 }
 
-ZEN_TEST("whoever begins is told what to do next, for three turns, and never again") {
+ZEN_TEST("whoever begins is told what to do next, for four turns, and never again") {
   Play p;
   ZEN_CHECK(p.sees("Click the brown one, the Scout"));
   p.choose(3);
@@ -144,8 +144,9 @@ ZEN_TEST("whoever begins is told what to do next, for three turns, and never aga
   ZEN_CHECK(p.sees("A turn is 24 seconds"));
   p.run(30);
   ZEN_CHECK_SAME(p.realm().world.turn, 1);
-  ZEN_CHECK(p.sees("Draw a box round your heroes"));
-  for (int turn = 2; turn <= 3; ++turn) {
+  ZEN_CHECK(p.sees("let two go, and two stay with the keep"));
+  for (int turn = 2; turn <= 4; ++turn) {
+    ZEN_CHECK(turn == 2 || p.sees(turn == 3 ? "its road is drawn in red" : "T is the town"));
     p.press(zen::Key::Space);
     p.run(30);
     ZEN_CHECK_SAME(p.realm().world.turn, turn);

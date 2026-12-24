@@ -427,15 +427,19 @@ public:
 
   void start() override { look_at(board_of(world.map).keep); }
 
-  /// What to do next, a sentence or two at a time, in the first three turns that somebody ever plays.
+  /// What to do next, a sentence or two at a time, in the first four turns that somebody ever plays. Whoever goes out with
+  /// all four, and does not come home, has lost the keep by the fourteenth: so the words send two.
   std::string advice() const {
     if (knows || menu != no_menu || world.keep <= 0) return {};
     if (playing) return held ? "Held still. Space lets it go on." : "A turn is 24 seconds. Space holds it still, and F makes it go faster.";
     if (plan.active) return "What was acted is done, and its way from here on can still be changed. Space plays the turn to its end.";
     if (world.turn == 1)
-      return "Out there are camps with gold and magic stones, and three bases that send raids to your keep. Draw a box round your heroes and "
-             "right-click, and they go together. Or press X, and they look round by themselves.";
+      return "Out there are camps with gold and magic stones, and three bases that will send raids. So let two go, and two stay with the keep: "
+             "click the green one, the Ranger, and with Shift the Scout, and press X. They look round by themselves.";
     if (world.turn == 2)
+      return "The first raid will soon be on its way. Once somebody sees it, its road is drawn in red, with the turns that it still needs. "
+             "Right-click beside the keep, to have your heroes home by then.";
+    if (world.turn == 3)
       return "T is the town: give your workers a task, and they bring in gold. M is the map, and F1 has all the rest. "
              "The realm is free once all three bases are broken.";
     if (std::ranges::any_of(world.heroes, [this](const Hero& h) { return doing(h) != "standing"; }))
@@ -483,7 +487,7 @@ public:
     if (input.pressed(Key::V) && !plan.active && !playing) post_here();
     if (input.pressed(Key::E)) next_hero();
     if (world.explored.empty()) look_about(world); // kept from before sight: see once
-    if (world.turn > 2) knows = true;
+    if (world.turn > 3) knows = true;
     group_keys();
     mouse();
     if (!given.empty()) catch_up(); // before anything more is committed

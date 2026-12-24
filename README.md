@@ -22,8 +22,8 @@ take "C:\Users\you\Downloads\realm.zip"
 It is **boxed**: it has its window and what it keeps, and can read none of your files, reach no network and start no program.
 `close realm` closes it, `launch realm` opens it where you left it, and `drop realm` takes it out.
 
-**In your first three turns** the game says what to do next, and `F1` has all of it on a page. In short: click a hero,
-right-click where it is to go, and press `Space`.
+**In your first four turns** the game says what to do next, and `F1` has all of it on a page. In short: click a hero,
+right-click where it is to go, and press `Space`. Do not send all four: somebody has to be at the keep when a raid comes.
 
 ![The first turn: the Scout, its way into the dark, and what to do next](pictures/first-turn.png)
 
