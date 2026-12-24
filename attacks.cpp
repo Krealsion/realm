@@ -108,7 +108,9 @@ void attack(World& w, Hero& h, const Strike& s, Vector2 toward, int target) {
     }
     case Attack::twin: {
       // More than one pair: turned apart evenly, twirling together.
-      const double spin = (0.8 + 0.6 * chance(w)) * (chance(w) < 0.5 ? -1 : 1);
+      // One draw a line: two in one expression are taken in another order by the box's compiler.
+      const double side = chance(w) < 0.5 ? -1 : 1;
+      const double spin = (0.8 + 0.6 * chance(w)) * side;
       const double seconds = std::max(0.5, s.seconds);
       for (int i = 0; i < count; ++i)
         w.twins.push_back({h.id, h.facing + pi * i / count, spin, 0.35, 0.3, s.reach / seconds * 1.6, seconds, damage});
