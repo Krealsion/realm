@@ -7,7 +7,7 @@
 #   cmake -S . -B build -DWEAVEROS_DIR=<the source of WeaverOS>
 #   cmake --build build --config Release --parallel
 #   ctest --test-dir build -C Release -L realm --output-on-failure
-cmake_minimum_required(VERSION 4.2) # as WeaverOS wants it
+cmake_minimum_required(VERSION 3.28...4.2) # what Ubuntu 24.04 has; on Windows WeaverOS wants 4.2, and says so
 project(realm VERSION 1.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
