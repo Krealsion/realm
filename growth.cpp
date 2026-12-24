@@ -99,7 +99,34 @@ int stage_of(const Hero& h) {
   return 0;
 }
 
+namespace {
+Numbers work_out(const Hero& h);
+
+/// Whether a hero is what another was in all that its numbers come from.
+bool same_growth(const Hero& a, const Hero& b) {
+  const auto same_item = [](const Owned& x, const Owned& y) { return x.item == y.item && x.chosen == y.chosen; };
+  return a.cls == b.cls && a.stage == b.stage && a.level == b.level && a.taken == b.taken && a.feats == b.feats && a.blessings == b.blessings &&
+         std::ranges::equal(a.items, b.items, same_item);
+}
+} // namespace
+
 Numbers numbers_of(const Hero& h) {
+  // Asked many times a tick of the same few heroes, who change between turns, or when one rises a level.
+  struct Known {
+    Hero of; ///< what they were worked out for, and nothing else of it
+    Numbers are;
+  };
+  static std::map<int, Known> known;
+  const auto at = known.find(h.id);
+  if (at != known.end() && same_growth(at->second.of, h)) return at->second.are;
+  Known k;
+  k.of.cls = h.cls, k.of.stage = h.stage, k.of.level = h.level, k.of.taken = h.taken, k.of.items = h.items, k.of.feats = h.feats,
+  k.of.blessings = h.blessings, k.are = work_out(h);
+  return known.insert_or_assign(h.id, std::move(k)).first->second.are;
+}
+
+namespace {
+Numbers work_out(const Hero& h) {
   const ClassInfo& ci = classes()[std::size_t(h.cls)];
   Strike attack = ci.attack, skill = ci.skill;
   living::Stats s{{"health", ci.health}, {"pace", ci.pace}, {"regen", 0}, {"leech", 0}, {"taunt", 0},
@@ -142,6 +169,7 @@ Numbers numbers_of(const Hero& h) {
   n.attack.poison *= grown, n.skill.poison *= grown;
   return n;
 }
+} // namespace
 
 std::vector<int> evolutions(const Hero& h) {
   std::vector<int> out;

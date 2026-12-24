@@ -61,12 +61,48 @@ std::optional<std::pair<int, int>> Board::cell(Vector2 p) const {
   return std::pair{c, r};
 }
 
-const std::vector<int>& Board::way_to(int col, int row) const {
-  static std::map<std::pair<const Board*, int>, std::vector<int>> found;
+namespace {
+std::uint64_t effort = 0; ///< `worked_out`
+
+/// The ways to one tile, worked out outward from it, ring by ring, and no further than anybody asked: a foe after a hero
+/// is a few tiles from it, and the hero is on another tile soon. When a tile's cost is known, so are all lower ones.
+struct Ways {
+  std::vector<int> costs;
+  std::vector<int> found; ///< the tiles whose costs are known, in the order they were
+  std::size_t looked = 0; ///< how many of those have had their neighbours looked at
+  std::uint64_t asked = 0;
+};
+constexpr std::size_t ways_kept = 64; ///< 6 MB of them. All that were ever asked for would be 2 GB, and a box has 64 MB
+} // namespace
+
+std::uint64_t worked_out() { return effort; }
+
+const std::vector<int>& Board::way_to(int col, int row, std::optional<std::pair<int, int>> from) const {
+  static std::map<std::pair<const Board*, int>, Ways> kept;
+  static std::uint64_t asks = 0;
   const auto key = std::pair{this, index(col, row)};
-  if (const auto at = found.find(key); at != found.end()) return at->second;
-  return found[key] = living::costs_to(grid_of(*this), {col, row},
-                                       [&](living::Cell c) { return walkable(c.col, c.row) ? 1 : -1; });
+  auto at = kept.find(key);
+  if (at == kept.end()) {
+    if (kept.size() >= ways_kept) kept.erase(std::ranges::min_element(kept, {}, [](const auto& each) { return each.second.asked; }));
+    at = kept.emplace(key, Ways{}).first;
+    at->second.costs.assign(std::size_t(cols * rows), -1);
+    if (inside(col, row)) at->second.costs[std::size_t(key.second)] = 0, at->second.found.push_back(key.second);
+    effort += 30'000;
+  }
+  Ways& w = at->second;
+  w.asked = ++asks;
+  const int until = from && inside(from->first, from->second) ? index(from->first, from->second) : -1;
+  const std::size_t looked = w.looked;
+  while (w.looked < w.found.size() && (until < 0 || w.costs[std::size_t(until)] < 0)) {
+    const int i = w.found[w.looked++], c = i % cols, r = i / cols;
+    for (const auto [dc, dr] : {std::pair{1, 0}, {0, 1}, {-1, 0}, {0, -1}}) {
+      if (!walkable(c + dc, r + dr) || w.costs[std::size_t(index(c + dc, r + dr))] >= 0) continue;
+      w.costs[std::size_t(index(c + dc, r + dr))] = w.costs[std::size_t(i)] + 1;
+      w.found.push_back(index(c + dc, r + dr));
+    }
+  }
+  effort += 200 * (w.looked - looked);
+  return w.costs;
 }
 
 const Board& board_of(int map) {
@@ -599,14 +635,14 @@ void move_foes(World& w, const Board& b) {
         else if (f.cooldown <= 0) h->health -= k.bite * f.might, f.cooldown = 1;
         continue;
       }
-      if (const auto c = b.cell(h->at)) walk_toward(b, f.at, b.way_to(c->first, c->second), h->at, step);
+      if (const auto c = b.cell(h->at)) walk_toward(b, f.at, b.way_to(c->first, c->second, b.cell(f.at)), h->at, step);
       continue;
     }
     if (const auto keeps = home_of(w, f)) {
       // A camp's (or a site's) foe with no hero to fight goes back to it, and stays there.
       const Vector2 home = *keeps;
       if (f.at.distance_to(home) > tile * 1.2)
-        if (const auto c = b.cell(home)) walk_toward(b, f.at, b.way_to(c->first, c->second), home, step);
+        if (const auto c = b.cell(home)) walk_toward(b, f.at, b.way_to(c->first, c->second, b.cell(f.at)), home, step);
       continue;
     }
     if (const auto c = b.cell(f.at); c && b.at(c->first, c->second) == 'K') {
@@ -624,7 +660,7 @@ Vector2 way_toward(const Board& b, Vector2 at, Vector2 goal) {
   const auto from = b.cell(at), to = b.cell(goal);
   if (!from || !to || !b.walkable(to->first, to->second)) return goal;
   const living::Grid g{.cols = b.cols, .rows = b.rows, .x = 0, .y = 0, .size = tile};
-  if (const auto next = living::downhill(g, b.way_to(to->first, to->second), {from->first, from->second}))
+  if (const auto next = living::downhill(g, b.way_to(to->first, to->second, from), {from->first, from->second}))
     return b.middle(next->col, next->row);
   return goal;
 }
@@ -639,6 +675,7 @@ std::optional<Vector2> nearest_unseen(const World& w, const Board& b, Vector2 fr
   for (int k = 0; k < int(camps.size()); ++k)
     if (!camp_cleared(w, k) && explored(w, camps[std::size_t(k)].col, camps[std::size_t(k)].row)) danger.push_back(camp_middle(w, k));
   const auto& costs = b.way_to(c->first, c->second); // from every tile to here: the same both ways
+  effort += 150 * std::uint64_t(b.cols * b.rows);
   // Near first, but outward rather than about the keep: so it pushes into the realm, not round it.
   int best = -1;
   double best_score = 0;
@@ -1149,6 +1186,7 @@ Vector2 post_of(const World& w, const Hero& h) {
 
 void step(World& w, const Orders& orders) {
   const Board& b = board_of(w.map);
+  effort += 100'000 + 3'000 * w.foes.size();
   ++w.tick;
   if (w.turn_running) w.turn_time += tick_seconds;
   move_heroes(w, b, orders);

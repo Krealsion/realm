@@ -29,8 +29,10 @@ struct Board {
   std::optional<std::pair<int, int>> cell(Vector2 p) const;
   Vector2 middle(int col, int row) const { return {(col + 0.5) * tile, (row + 0.5) * tile}; }
   int index(int col, int row) const { return row * cols + col; }
-  /// Each tile's cost to a tile (worked out once for each tile asked for).
-  const std::vector<int>& way_to(int col, int row) const;
+  /// Each tile's cost to a tile: of every tile, or, for a walker, of those no further from it than the tile `from`, which
+  /// is all that its next step asks; -1 where there is none, or none yet. Those asked for lately are kept, so what this
+  /// gives holds until the next is asked for.
+  const std::vector<int>& way_to(int col, int row, std::optional<std::pair<int, int>> from = std::nullopt) const;
 };
 const Board& board_of(int map);
 
@@ -93,6 +95,9 @@ int turns_along(const std::vector<Vector2>& route, double pace);
 int raid_turns_to_keep(const World& w, const Raid& r);
 /// One tick.
 void step(World& w, const Orders& orders);
+/// What the ticks played so far were to work out, in rough machine steps, for whoever plays many at once and may not go
+/// on for long: a tick is a few hundred thousand, and one in which a way across the realm is asked for some millions.
+std::uint64_t worked_out();
 
 /// A hero's stamina now: seconds of walking it has left. It walks only while it has some (a group
 /// exploring together, while each of them has); then it holds its ground, striking what comes in
