@@ -12,13 +12,13 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 weaveros, build = (os.path.abspath(p) for p in sys.argv[1:3])
-port = sys.argv[3] if len(sys.argv) > 3 else "7834"
+port = ["--port", sys.argv[3]] if len(sys.argv) > 3 else []
 
 
 def tried(*how):
     return subprocess.run([sys.executable, "-B", os.path.join(weaveros, "kit", "checks", "try_piece.py"), "realm",
                            os.path.join(build, "pieces", "realm.wasm"), "--native", os.path.join(build, "Release", "realm.dll"),
-                           "--port", port, *how]).returncode
+                           *port, *how]).returncode
 
 
 # An act is an update long: C is held for 80 of them, and commitment rounds on to the next whole second.
