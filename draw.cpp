@@ -455,22 +455,47 @@ void draw_minimap(Graphics& g, const Look& look, const Rectangle& m, const Recta
   const Board& b = board_of(w.map);
   g.fill_rectangle({m.x - 2, m.y - 2, m.width + 4, m.height + 4}, Color::hex(0x101810).faded(0.85), 4);
   const double cw = m.width / b.cols, ch = m.height / b.rows;
-  for (int r = 0; r < b.rows; ++r)
-    for (int c = 0; c < b.cols; ++c) {
-      const char t = b.at(c, r);
-      if (t == '.') continue;
-      const Color col = t == 'w' ? Color::hex(0x2a5a8a) : t == 'x' ? Color::hex(0x2f5a2a) : t == 'K' ? Color::hex(0xe8c860) : Color::hex(0x8a7650);
-      g.fill_rectangle({m.x + c * cw, m.y + r * ch, cw + 0.5, ch + 0.5}, col);
+  // Tiles alike in one shape, as wide and then as deep as they go: one by one, the ground never seen alone would be
+  // 20,000 shapes a picture.
+  const auto together = [&](auto of, auto color) {
+    struct Run {
+      int from, to, top;
+      char kind;
+    };
+    std::vector<Run> open; // from the row above, still going down
+    for (int r = 0; r <= b.rows; ++r) {
+      std::vector<Run> here;
+      for (int c = 0; c < b.cols && r < b.rows;) {
+        const int from = c;
+        const char kind = of(c, r);
+        while (++c < b.cols && of(c, r) == kind) {}
+        if (kind != '.') here.push_back({from, c, r, kind});
+      }
+      for (const Run& run : open) {
+        const auto on = std::ranges::find_if(here, [&](const Run& h) { return h.from == run.from && h.to == run.to && h.kind == run.kind; });
+        if (on != here.end()) {
+          on->top = run.top;
+          continue;
+        }
+        const Rectangle box{m.x + run.from * cw, m.y + run.top * ch, (run.to - run.from) * cw + 0.5, (r - run.top) * ch + 0.5};
+        g.fill_rectangle(box, color(run.kind));
+        if (r - run.top < 3) g.fill_rectangle(box, color(run.kind)); // a strip as thin as a point covers it by half
+      }
+      open = std::move(here);
     }
+  };
+  together([&](int c, int r) { return b.at(c, r); }, [](char t) {
+    return t == 'w' ? Color::hex(0x2a5a8a) : t == 'x' ? Color::hex(0x2f5a2a) : t == 'K' ? Color::hex(0xe8c860) : Color::hex(0x8a7650);
+  });
   const double sx = m.width / (b.cols * tile), sy = m.height / (b.rows * tile);
   for (int c = 0; c < int(maps()[std::size_t(w.map)].camps.size()); ++c)
     if (!camp_cleared(w, c) && explored(w, maps()[std::size_t(w.map)].camps[std::size_t(c)].col, maps()[std::size_t(w.map)].camps[std::size_t(c)].row)) {
       const Vector2 at = camp_middle(w, c);
       g.draw_circle({m.x + at.x * sx, m.y + at.y * sy}, 4, Color::hex(0xffa060), 1.5);
     }
-  for (int r = 0; r < b.rows; ++r)
-    for (int c = 0; c < b.cols; ++c)
-      if (!explored(w, c, r)) g.fill_rectangle({m.x + c * cw, m.y + r * ch, cw + 0.5, ch + 0.5}, Color::hex(0x070a07).faded(0.9));
+  // Each tile was laid half a point over the next, so what is under them came through a thirtieth, and not the tenth that
+  // one alone lets through.
+  together([&](int c, int r) { return explored(w, c, r) ? '.' : '?'; }, [](char) { return Color::hex(0x070a07).faded(0.97); });
   for (const Foe& f : w.foes)
     if (in_sight(look.eyes, f.at)) g.fill_circle({m.x + f.at.x * sx, m.y + f.at.y * sy}, 2, Color::hex(0xff5040));
   for (const Sighting& s : w.sightings)
