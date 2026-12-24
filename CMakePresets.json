@@ -1,0 +1,13 @@
+{
+  "version": 10,
+  "configurePresets": [
+    {
+      "name": "zip",
+      "displayName": "realm.zip, boxed, for WeaverOS",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": {"WEAVEROS_DIR": "$env{WEAVEROS_DIR}", "LIVING_WASI_SDK": "$env{LIVING_WASI_SDK}"}
+    }
+  ],
+  "buildPresets": [{"name": "zip", "configurePreset": "zip", "configuration": "Release", "targets": ["realm-zip"]}],
+  "workflowPresets": [{"name": "zip", "steps": [{"type": "configure", "name": "zip"}, {"type": "build", "name": "zip"}]}]
+}

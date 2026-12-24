@@ -4,7 +4,7 @@
 #include "sites.hpp"
 #include "town.hpp"
 
-#include <grid.hpp>
+#include <zengine/grid.hpp>
 #include <waves.hpp>
 
 #include <algorithm>
@@ -17,7 +17,7 @@ namespace realm {
 
 namespace {
 
-living::Grid grid_of(const Board& b) { return {.cols = b.cols, .rows = b.rows, .x = 0, .y = 0, .size = tile}; }
+zen::Grid grid_of(const Board& b) { return {.cols = b.cols, .rows = b.rows, .tile = tile}; }
 
 Board read_board(int map) {
   Board b;
@@ -37,8 +37,8 @@ Board read_board(int map) {
     }
   if (!b.keep_tiles.empty()) b.keep = sum * (1.0 / double(b.keep_tiles.size()));
   const int first = b.keep_tiles.empty() ? 0 : b.keep_tiles.front();
-  b.to_keep = living::costs_to(grid_of(b), {first % b.cols, first / b.cols},
-                               [&](living::Cell c) { return b.walkable(c.col, c.row) ? 1 : -1; });
+  b.to_keep = grid_of(b).costs_to({first % b.cols, first / b.cols},
+                               [&](zen::Cell c) { return b.walkable(c.col, c.row) ? 1 : -1; });
   return b;
 }
 
@@ -431,8 +431,8 @@ void walk_toward(const Board& b, Vector2& at, const std::vector<int>& costs, Vec
   Vector2 target = goal;
   if (at.distance_to(goal) > tile * 1.3)
     if (const auto c = b.cell(at)) {
-      const living::Grid g{.cols = b.cols, .rows = b.rows, .x = 0, .y = 0, .size = tile};
-      if (const auto next = living::downhill(g, costs, {c->first, c->second})) target = b.middle(next->col, next->row);
+      const zen::Grid g{.cols = b.cols, .rows = b.rows, .tile = tile};
+      if (const auto next = g.downhill(costs, {c->first, c->second})) target = b.middle(next->col, next->row);
     }
   const Vector2 to = target - at;
   if (to.length() > 0) at += to.normalized() * std::min(step, to.length());
@@ -669,8 +669,8 @@ Vector2 way_toward(const Board& b, Vector2 at, Vector2 goal) {
   if (at.distance_to(goal) <= tile * 1.3) return goal;
   const auto from = b.cell(at), to = b.cell(goal);
   if (!from || !to || !b.walkable(to->first, to->second)) return goal;
-  const living::Grid g{.cols = b.cols, .rows = b.rows, .x = 0, .y = 0, .size = tile};
-  if (const auto next = living::downhill(g, b.way_to(to->first, to->second, from), {from->first, from->second}))
+  const zen::Grid g{.cols = b.cols, .rows = b.rows, .tile = tile};
+  if (const auto next = g.downhill(b.way_to(to->first, to->second, from), {from->first, from->second}))
     return b.middle(next->col, next->row);
   return goal;
 }
@@ -1039,7 +1039,7 @@ double raid_pace(const World& w, const Raid& r) {
 
 std::vector<Vector2> route_to_keep(const World& w, Vector2 from) {
   const Board& b = board_of(w.map);
-  const living::Grid g = grid_of(b);
+  const zen::Grid g = grid_of(b);
   std::vector<Vector2> route{from};
   auto at = b.cell(from);
   if (at && b.to_keep[std::size_t(b.index(at->first, at->second))] < 0) { // in water or wood: from the nearest ground
@@ -1053,7 +1053,7 @@ std::vector<Vector2> route_to_keep(const World& w, Vector2 from) {
     if (at) route.push_back(b.middle(at->first, at->second));
   }
   for (int n = 0; at && n < b.cols * b.rows && b.at(at->first, at->second) != 'K'; ++n) {
-    const auto next = living::downhill(g, b.to_keep, {at->first, at->second});
+    const auto next = g.downhill(b.to_keep, {at->first, at->second});
     if (!next) break;
     at = std::pair{next->col, next->row};
     route.push_back(b.middle(next->col, next->row));

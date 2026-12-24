@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "name": "realm",
+  "on": {
+    "zengine-parts": {
+      "repo": "https://github.com/Krealsion/zengine-parts.git",
+      "ref": "b812be3e7e6acb54d47d6c53c2deca3502a944c3"
+    }
+  }
+}
