@@ -498,9 +498,20 @@ void look_now(World& w) {
       for (int col = std::max(0, c->first - reach); col <= std::min(b.cols - 1, c->first + reach); ++col)
         if (b.middle(col, r).distance_to(at) <= sight * tile) w.explored[std::size_t(b.index(col, r))] = 1;
   }
+  // Every standing foe by its id, and whether it is in sight: a raid at the keep is hundreds in sight, each with a sighting.
+  std::vector<std::pair<int, bool>> foes;
+  for (const Foe& f : w.foes)
+    if (f.health > 0) foes.emplace_back(f.id, in_sight(eyes, f.at));
+  std::ranges::sort(foes);
+  enum Known { gone, unseen, seen };
+  const auto known = [&](int foe) {
+    const auto at = std::ranges::lower_bound(foes, foe, {}, &std::pair<int, bool>::first);
+    return at == foes.end() || at->first != foe ? gone : at->second ? seen : unseen;
+  };
+  // Those in sight are noted anew, where they are now.
+  std::erase_if(w.sightings, [&](const Sighting& s) { return known(s.foe) == seen; });
   for (const Foe& f : w.foes) {
-    if (f.health <= 0 || !in_sight(eyes, f.at)) continue;
-    std::erase_if(w.sightings, [&](const Sighting& s) { return s.foe == f.id; });
+    if (f.health <= 0 || known(f.id) != seen) continue;
     w.sightings.push_back({f.id, f.kind, f.raid, f.at, w.turn});
     for (Raid& r : w.raids)
       if (r.id == f.raid) r.seen_on = w.turn;
@@ -508,9 +519,7 @@ void look_now(World& w) {
   // A last sighting gone stale: its place is in sight and the foe is not there, or it is old.
   std::erase_if(w.sightings, [&](const Sighting& s) {
     if (w.turn - s.turn > 2 * turns_a_day) return true;
-    if (!in_sight(eyes, s.at)) return false;
-    const auto f = std::ranges::find_if(w.foes, [&](const Foe& foe) { return foe.id == s.foe && foe.health > 0; });
-    return f == w.foes.end() || !in_sight(eyes, f->at);
+    return in_sight(eyes, s.at) && known(s.foe) != seen;
   });
   const auto& camps = maps()[std::size_t(w.map)].camps;
   w.camps.resize(camps.size());
@@ -544,6 +553,7 @@ void keep_apart(World& w, const Board& b) {
       for (int dx = -1; dx <= 1; ++dx) {
         const auto at = cells.find({cx + dx, cy + dy});
         if (at == cells.end()) continue;
+        effort += 12 * at->second.size(); // a raid packed at the keep has hundreds within a tile or two
         for (const std::size_t j : at->second) {
           if (j <= i) continue;
           const Vector2 d = *bodies[i].at - *bodies[j].at;
@@ -1186,7 +1196,7 @@ Vector2 post_of(const World& w, const Hero& h) {
 
 void step(World& w, const Orders& orders) {
   const Board& b = board_of(w.map);
-  effort += 100'000 + 3'000 * w.foes.size();
+  effort += 100'000 + 2'500 * w.foes.size();
   ++w.tick;
   if (w.turn_running) w.turn_time += tick_seconds;
   move_heroes(w, b, orders);
