@@ -127,3 +127,32 @@ ZEN_TEST("while a turn is played again, what was shown last stays, and the play 
   ZEN_CHECK(p.realm().playing && p.realm().play_at > from);
   ZEN_CHECK_SAME(p.trouble(), "");
 }
+
+ZEN_TEST("whoever begins is told what to do next, for three turns, and never again") {
+  Play p;
+  ZEN_CHECK(p.sees("Click the brown one, the Scout"));
+  p.choose(3);
+  p.step(1);
+  ZEN_CHECK(p.sees("Right-click on the edge of the dark"));
+  p.press(zen::Key::X);
+  p.step(2);
+  ZEN_CHECK(p.sees("Hold C, and it goes"));
+  p.commit(1);
+  ZEN_CHECK(p.sees("Space plays the turn to its end"));
+  p.press(zen::Key::Space);
+  p.step(2);
+  ZEN_CHECK(p.sees("A turn is 24 seconds"));
+  p.run(30);
+  ZEN_CHECK_SAME(p.realm().world.turn, 1);
+  ZEN_CHECK(p.sees("Draw a box round your heroes"));
+  for (int turn = 2; turn <= 3; ++turn) {
+    p.press(zen::Key::Space);
+    p.run(30);
+    ZEN_CHECK_SAME(p.realm().world.turn, turn);
+  }
+  ZEN_CHECK(p.realm().knows && !p.sees("F1 has all the rest"));
+  p.realm().world = realm::begin_world(0); // a new realm
+  p.step(2);
+  ZEN_CHECK(!p.sees("Click the brown one"));
+  ZEN_CHECK_SAME(p.trouble(), "");
+}

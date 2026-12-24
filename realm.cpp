@@ -22,12 +22,12 @@ namespace realm {
 
 /// How to play: the page the bar's "How to" opens (F1), in two columns.
 constexpr const char* how_to_left =
-    "HOW TO PLAY\n\n"
+    "HOW TO PLAY\n"
     "The realm: a keep in the middle, three enemy bases that grow\n"
     "every turn and send raids at it, and camps and places to find\n"
     "between. Break every base to free the realm; lose the keep and\n"
-    "it is over.\n\n"
-    "A TURN\n"
+    "it is over.\n"
+    "\nA TURN\n"
     "Each turn is 24 seconds of the world; a day is nine, the last three\n"
     "night (everyone sees less). A hero walks only on stamina (the yellow\n"
     "bar under it); then it holds its ground, striking what is in reach.\n"
@@ -49,9 +49,7 @@ constexpr const char* how_to_left =
     "   Commit a fireball, then see where it falls: a gust may push\n"
     "   foes into it.\n"
     "5. Space plays the rest out, every hero on its route. Space\n"
-    "   again holds it still, to see who goes for whom.\n\n"
-    "A hero goes where it is sent and stands there: there is no\n"
-    "point it walks back to. A fallen hero rises at the keep.";
+    "   again holds it still, to see who goes for whom.";
 constexpr const char* how_to_right =
     "ORDERS, BETWEEN TURNS\n"
     "X explore: it goes to see what is not yet seen, wide of camps.\n"
@@ -59,7 +57,9 @@ constexpr const char* how_to_right =
     "Right-click a camp: clear it, then stand there.\n"
     "V: a watch post where it stands (sees about it until burned).\n"
     "Ctrl+1-0: make the chosen a group; 1-0 chooses it, twice looks.\n"
-    "E: the next hero.\n\n"
+    "E: the next hero.\n"
+    "A hero goes where it is sent and stands there: there is no\n"
+    "point it walks back to. A fallen hero rises at the keep.\n\n"
     "KNOWING\n"
     "Ground never seen is dark; out of sight, dimmed, with foes where\n"
     "they were last seen. A spotted raid shows its way and the turns\n"
@@ -93,6 +93,8 @@ public:
   int menu = 0;             ///< the menu open over the view: a `Menu`
   int smithy_slot = 0;      ///< the slot the smithy shows: a `Slot`
   ZEN_KEEP(world, picked, speed, camera, carry, plan, menu, smithy_slot, playing, held, play_at);
+  bool knows = false; ///< it has been played for some turns once, and gives no more advice
+  ZEN_REMEMBER(knows);
   /// The menus that open over the view, one at a time.
   enum Menu { no_menu = 0, hero_menu, skills_menu, town_menu, map_menu, help_menu };
 
@@ -127,9 +129,11 @@ public:
             if (i >= int(world.heroes.size())) return std::string();
             const Hero& h = world.heroes[std::size_t(i)];
             const Party* p = party_of(world, h.id);
-            return std::format("{} {}: {:.0f} hp, {:.0f} st, {:.0f} mp{}{}, {}{}", stages()[std::size_t(stage_of(h))].name, h.level,
-                               std::max(0.0, h.health), stamina_of(h), mana_of(h), h.points ? std::format(", {} points", h.points) : std::string(),
-                               p ? std::format(" (group {})", p->id % 10) : std::string(), doing(h), standing(h) ? "" : ", fallen");
+            // What it does is said when it is more than standing there: the row has room for no more.
+            const std::string does = !standing(h) ? "fallen" : doing(h) == "standing" ? "" : doing(h);
+            return std::format("{} {}: {:.0f} hp, {:.0f} st, {:.0f} mp{}{}{}", stages()[std::size_t(stage_of(h))].name, h.level,
+                               std::max(0.0, h.health), stamina_of(h), mana_of(h), h.points ? std::format(", {} to spend", h.points) : std::string(),
+                               p ? std::format(" ({})", p->id % 10) : std::string(), does.empty() ? "" : ", " + does);
           })
           .width(fill())
           .text_size(12)
@@ -172,7 +176,7 @@ public:
     orders.shown_when([this] { return !picked.empty() && !plan.active && !playing; });
     orders.add<Button>("Explore (X)").on_click([this] { explore(world, picked); });
     orders.add<Button>("Hold here (Z)").on_click([this] { stay(world, picked); });
-    orders.add<Button>([this] { return std::format("Watch post here (V): {} gold", post_cost(world)); }).on_click([this] { post_here(); });
+    orders.add<Button>([this] { return std::format("Watch post here (V): {} gold", post_cost(world)); }).text_size(15).on_click([this] { post_here(); });
     orders.add<Text>("Right-click: go there (Shift: then there).\nRight-click a camp: clear it.").text_size(12);
     side.add<Text>("Right-click: a new route from its\ncommitted second (Shift: then there).\nZ: hold where it is. Hold C: commit.")
         .text_size(12)
@@ -418,6 +422,24 @@ public:
 
   void start() override { look_at(board_of(world.map).keep); }
 
+  /// What to do next, a sentence or two at a time, in the first three turns that somebody ever plays.
+  std::string advice() const {
+    if (knows || menu != no_menu || world.keep <= 0) return {};
+    if (playing) return held ? "Held still. Space lets it go on." : "A turn is 24 seconds. Space holds it still, and F makes it go faster.";
+    if (plan.active) return "What was acted is done, and its way from here on can still be changed. Space plays the turn to its end.";
+    if (world.turn == 1)
+      return "Out there are camps with gold and magic stones, and three bases that send raids to your keep. Draw a box round your heroes and "
+             "right-click, and they go together. Or press X, and they look round by themselves.";
+    if (world.turn == 2)
+      return "T is the town: give your workers a task, and they bring in gold. M is the map, and F1 has all the rest. "
+             "The realm is free once all three bases are broken.";
+    if (std::ranges::any_of(world.heroes, [this](const Hero& h) { return doing(h) != "standing"; }))
+      return "Hold C, and it goes for as long as you hold, and whatever is out there acts with it. Or press Space, and the turn is played to its end.";
+    if (picked.empty())
+      return "These four are yours, and the keep behind them. Nobody knows yet what is out there. Click the brown one, the Scout: it sees farthest and walks farthest.";
+    return "Right-click on the edge of the dark, and that is where it will go. The dots are the seconds it takes.";
+  }
+
   /// A watch post where the first hero chosen stands, if it can be raised there.
   void post_here() {
     if (const Hero* h = chosen_hero(); h && !plan.active) {
@@ -456,6 +478,7 @@ public:
     if (input.pressed(Key::V) && !plan.active && !playing) post_here();
     if (input.pressed(Key::E)) next_hero();
     if (world.explored.empty()) look_about(world); // kept from before sight: see once
+    if (world.turn > 2) knows = true;
     group_keys();
     mouse();
     if (!given.empty()) catch_up(); // before anything more is committed
@@ -483,8 +506,16 @@ public:
       g.draw_rectangle(r, Color::hex(0xfff060).faded(0.7), 1);
     }
     if (camera.scale() != Scale::far) draw_minimap(g, look, minimap(), seen);
-    g.draw_text(camera.scale() == Scale::close ? "close" : camera.scale() == Scale::middle ? "middle" : "far: the whole realm",
+    g.draw_text(camera.scale() == Scale::close ? "zoom: near" : camera.scale() == Scale::middle ? "zoom: middle" : "zoom: far, the whole realm",
                 {box.x + 8, box.y + box.height - 22}, 13, Color::hex(0xffffff).faded(0.5));
+    if (const std::string words = advice(); !words.empty()) {
+      // At the view's upper edge, where the log and the small map are not. Drawn, and no component: a click on it goes to the ground.
+      const Vector2 room = g.measure_text(words, 17, 640);
+      const Rectangle at{box.x + box.width / 2 - 336, box.y + 12, 672, room.y + 20};
+      g.fill_rectangle(at, Color::hex(0x10181f).faded(0.92), 8);
+      g.draw_rectangle(at, Color::hex(0xffd860).faded(0.7), 2, 8);
+      g.draw_text(words, Rectangle{at.x + 16, at.y + 10, 640, room.y}, 17, Color::hex(0xfff4d0), Align::Start);
+    }
     if (world.keep <= 0) g.draw_text("The keep has fallen", {box.x + box.width / 2, 300}, 40, Color::hex(0xff8070), Align::Center);
   }
 
