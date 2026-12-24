@@ -131,6 +131,15 @@ void Planner::commit_all(int tick) {
 
 const World& Planner::at(int tick) { return line().at(std::clamp(tick, 0, end())); }
 
+bool Planner::play_toward(int tick, std::uint64_t most) {
+  tick = std::clamp(tick, 0, end());
+  if (line().now() > tick) line().at(tick); // back, from the snapshot before it
+  for (const std::uint64_t from = worked_out(); line().now() < tick && worked_out() - from < most;) line().at(line().now() + 1);
+  return line().now() == tick;
+}
+
+int Planner::played() { return line().now(); }
+
 World Planner::finish() {
   commit_all(end());
   World w = line().at(end());

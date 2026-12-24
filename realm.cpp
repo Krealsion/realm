@@ -428,6 +428,7 @@ public:
   }
 
   void update(double dt) override {
+    update_began = worked_out();
     if (const int at = scale_of(world); at != map_scale) { // kept before the realm grew: brought to its scale, and the view
       rescale(world, map_scale);
       camera.center = camera.center * (double(map_scale) / at);
@@ -457,8 +458,10 @@ public:
     if (world.explored.empty()) look_about(world); // kept from before sight: see once
     group_keys();
     mouse();
+    if (!given.empty()) catch_up(); // before anything more is committed
     commit_step(dt);
     play_step(dt);
+    catch_up();
   }
 
   void draw(Graphics& g) override {
@@ -555,7 +558,7 @@ private:
     if (input.pressed(Mouse::Right) && over_view && !playing && !picked.empty()) {
       const Vector2 at = camera.to_world(input.mouse(), view_box());
       if (plan.active) { // a route from each one's committed second on; nothing of it is seen until committed
-        planner.route(picked, at, input.shift());
+        given.push_back({.heroes = picked, .to = at, .then = input.shift()});
       } else {
         // On a camp or a base: go and clear it. Elsewhere: go there (Shift: then there).
         if (const int camp = camp_at(world, at); camp >= 0 && !camp_cleared(world, camp) && !input.shift()) assault(world, picked, camp);
@@ -625,6 +628,56 @@ private:
   double commit_at = 0;      ///< the tick it has come to
   std::vector<int> committed_heroes;
 
+  // The turn is played again from where something of it changed, as far as it is shown: 24 seconds of it, when a hero is
+  // committed after another, or new code takes the realm over. That is many times what a box lets one update do. So it is
+  // played in parts, some in each update, and until it is there the world stays as it was shown last.
+  static inline std::uint64_t most_an_update = 60'000'000; ///< of `worked_out`
+  std::uint64_t update_began = 0;
+  bool behind = true;          ///< the turn is not played yet as far as it is to be shown
+  std::optional<World> before; ///< what is shown meanwhile; nothing: as far as it has come
+  /// A route given, or the order to hold, waiting until the turn is played as far as it needs to know.
+  struct Given {
+    std::vector<int> heroes;
+    Vector2 to;
+    bool then = false, hold = false;
+  };
+  std::vector<Given> given;
+
+  /// The tick of the turn that is to be shown.
+  int wanted() const { return playing ? int(play_at) : committing ? int(commit_at) : planner.present(); }
+  /// Something of the turn is about to change: the world as it is shown is held on to.
+  void changing() {
+    if (plan.active && !behind) before = shown();
+  }
+  /// The turn played on, by as much as an update may: to where each order given needs it, and then to what is to be shown.
+  void catch_up() {
+    if (!plan.active) return behind = false, given.clear(), before.reset();
+    const auto played = [&](int tick) { return planner.play_toward(tick, most_an_update - std::min(most_an_update, worked_out() - update_began)); };
+    if (!given.empty()) changing();
+    behind = true;
+    for (; !given.empty(); given.erase(given.begin())) {
+      Given& g = given.front();
+      if (g.hold) { // one after another: each changes the turn for the next
+        for (; !g.heroes.empty(); g.heroes.erase(g.heroes.begin())) {
+          const int id = g.heroes.front(), at = planner.committed(id);
+          if (!played(at)) return;
+          for (const Hero& h : planner.at(at).heroes)
+            if (h.id == id) {
+              planner.route({id}, h.at, false);
+              break;
+            }
+        }
+      } else {
+        int furthest = 0;
+        for (const int id : g.heroes) furthest = std::max(furthest, planner.committed(id));
+        if (g.then && !played(furthest)) return;
+        planner.route(g.heroes, g.to, g.then);
+      }
+    }
+    behind = !played(wanted());
+    if (!behind) before.reset();
+  }
+
   /// The turn's plan, begun from the world between turns at the first second committed or played.
   void ensure_plan() {
     if (plan.active) return;
@@ -636,11 +689,13 @@ private:
   /// speed 1), the turn played again from its start with all committed; let go, it rounds on to
   /// the next whole second. What it comes to is seen only as it is committed.
   void commit_step(double dt) {
+    if (!given.empty()) return; // first what was given before it
     const bool holding = (input.held(Key::C) || (bar && bar->held(commit_item))) && !playing && world.keep > 0;
     if (holding) {
       if (!committing) {
         if (picked.empty()) return;
         ensure_plan();
+        changing();
         committed_heroes = picked;
         commit_at = planner.end();
         for (const int id : committed_heroes) commit_at = std::min(commit_at, double(planner.committed(id)));
@@ -649,6 +704,7 @@ private:
       commit_at = std::min(double(planner.end()), commit_at + dt * speed / tick_seconds);
       planner.commit(committed_heroes, int(commit_at));
     } else if (committing) {
+      changing();
       committing = false;
       const int a_second = int(std::lround(1 / tick_seconds));
       planner.commit(committed_heroes, std::min(planner.end(), int(std::ceil(commit_at / a_second - 1e-9)) * a_second));
@@ -663,10 +719,11 @@ private:
     }
     if (world.keep <= 0) return;
     ensure_plan();
+    changing();
     playing = true, held = false, committing = false, play_at = planner.least();
   }
   void play_step(double dt) {
-    if (!playing) return;
+    if (!playing || behind || !given.empty()) return;
     if (!held) play_at = std::min(double(planner.end()), play_at + dt * speed / tick_seconds);
     planner.commit_all(int(play_at));
     if (play_at >= planner.end()) world = planner.finish(), playing = held = false;
@@ -674,12 +731,7 @@ private:
   /// Z: the heroes chosen hold where they are (planned: from their committed second on).
   void hold_here() {
     if (!plan.active) return stay(world, picked);
-    for (const int id : picked)
-      for (const Hero& h : planner.at(planner.committed(id)).heroes)
-        if (h.id == id) {
-          planner.route({id}, h.at, false);
-          break;
-        }
+    given.push_back({.heroes = picked, .hold = true});
   }
   /// E: the next standing hero is chosen, and the view goes to it.
   void next_hero() {
@@ -695,12 +747,12 @@ private:
       }
   }
   /// The world as it is to be seen: between turns, as it stands; planning, at the committed present
-  /// (or where commitment has come to, as it is held); playing, where the play is.
+  /// (or where commitment has come to, as it is held); playing, where the play is. While the turn is
+  /// played again as far as that, as it was before.
   const World& shown() {
     if (!plan.active) return world;
-    if (playing) return planner.at(int(play_at));
-    if (committing) return planner.at(int(commit_at));
-    return planner.at(planner.present());
+    if (behind) return before ? *before : planner.at(planner.played());
+    return planner.at(wanted());
   }
   /// A hero's stamina and mana, said (as shown: at the committed present while planning), and its
   /// seconds committed.
@@ -729,6 +781,7 @@ private:
   void place_aim(Vector2 at) {
     if (aiming < 0 || !chosen_hero()) return;
     ensure_plan();
+    changing();
     planner.cast(chosen(), aiming, at);
     aiming = -1;
   }

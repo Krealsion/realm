@@ -20,6 +20,7 @@
 
 #include <timeline.hpp>
 
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -90,6 +91,11 @@ public:
   void commit_all(int tick);
   /// The world at a tick of the turn, as committed.
   const World& at(int tick);
+  /// Plays the turn toward a tick until about `most` steps' worth is worked out (`worked_out`); true when it is there, and
+  /// `at` has the world at once. For a turn played again from far back, which a box does not let one update do.
+  bool play_toward(int tick, std::uint64_t most);
+  /// The tick it has been played to.
+  int played();
   /// Commits every hero to the turn's end and plays it out; the world at the end. Planning is over.
   World finish();
 
