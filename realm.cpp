@@ -122,18 +122,20 @@ public:
     auto& side = root.add<Layout>().panel().spacing(6).width(270).pin(Spot::TopRight, {-8, 56});
     side.add<Text>([this] { return menu == hero_menu ? brief() : describe(); }).text_size(15);
     // The roster, when no hero is chosen: a row a hero; a click chooses it, twice looks at it.
-    auto& roster = side.add<Layout>().spacing(3).width(fill());
+    auto& roster = side.add<ScrollView>().spacing(3).width(fill()).max_height(340); // ten of them, and the wheel for more
     roster.shown_when([this] { return !chosen_hero(); });
     roster.add<Repeat>([this] { return int(world.heroes.size()); }, [this](Layout& row, int i) {
       row.add<Button>([this, i] {
             if (i >= int(world.heroes.size())) return std::string();
             const Hero& h = world.heroes[std::size_t(i)];
             const Party* p = party_of(world, h.id);
-            // What it does is said when it is more than standing there: the row has room for no more.
-            const std::string does = !standing(h) ? "fallen" : doing(h) == "standing" ? "" : doing(h);
-            return std::format("{} {}: {:.0f} hp, {:.0f} st, {:.0f} mp{}{}{}", stages()[std::size_t(stage_of(h))].name, h.level,
-                               std::max(0.0, h.health), stamina_of(h), mana_of(h), h.points ? std::format(", {} to spend", h.points) : std::string(),
-                               p ? std::format(" ({})", p->id % 10) : std::string(), does.empty() ? "" : ", " + does);
+            // The row has room for so much. What it does is said when it is more than standing there, in a word; and its stamina
+            // and mana, which its bars show too, when there is nothing else to say.
+            const std::string does = !standing(h) ? ", fallen" : h.stance == explore_stance ? ", exploring" : h.stance == assault_stance ? ", to a camp" : h.going ? ", going" : "";
+            const std::string who = std::format("{} {}: {:.0f} hp", stages()[std::size_t(stage_of(h))].name, h.level, std::max(0.0, h.health));
+            const std::string bars = std::format(", {:.0f} st, {:.0f} mp", stamina_of(h), mana_of(h));
+            const std::string more = (h.points ? std::format(", {} to spend", h.points) : std::string()) + (p ? std::format(" ({})", p->id % 10) : std::string()) + does;
+            return who + (more.empty() ? bars : more);
           })
           .width(fill())
           .text_size(12)
@@ -143,7 +145,7 @@ public:
             if (chosen() == h.id) look_at(h.at);
             picked = {h.id};
           });
-    });
+    }).width(fill());
     // The menus for the chosen hero.
     auto& opens = side.add<Layout>().wrap().spacing(6).width(fill());
     opens.shown_when([this] { return chosen_hero() != nullptr; });
@@ -151,8 +153,9 @@ public:
           const Hero* h = chosen_hero();
           return h && h->points ? std::format("Skills (K): {} to spend", h->points) : std::string("Skills (K)");
         })
+        .text_size(14)
         .on_click([this] { toggle(skills_menu); });
-    opens.add<Button>("Hero and items (H)").on_click([this] { toggle(hero_menu); });
+    opens.add<Button>("Hero and items (H)").text_size(14).on_click([this] { toggle(hero_menu); });
     // Its abilities: aimed with the mouse, given at its committed second.
     auto& powers = side.add<Layout>().spacing(4).width(fill());
     powers.shown_when([this] { return chosen_hero() != nullptr && !playing; });
@@ -174,9 +177,9 @@ public:
     // camp sends them to clear it).
     auto& orders = side.add<Layout>().wrap().spacing(6).width(fill());
     orders.shown_when([this] { return !picked.empty() && !plan.active && !playing; });
-    orders.add<Button>("Explore (X)").on_click([this] { explore(world, picked); });
-    orders.add<Button>("Hold here (Z)").on_click([this] { stay(world, picked); });
-    orders.add<Button>([this] { return std::format("Watch post here (V): {} gold", post_cost(world)); }).text_size(15).on_click([this] { post_here(); });
+    orders.add<Button>("Explore (X)").text_size(14).on_click([this] { explore(world, picked); });
+    orders.add<Button>("Hold here (Z)").text_size(14).on_click([this] { stay(world, picked); });
+    orders.add<Button>([this] { return std::format("Watch post here (V): {} gold", post_cost(world)); }).text_size(14).on_click([this] { post_here(); });
     orders.add<Text>("Right-click: go there (Shift: then there).\nRight-click a camp: clear it.").text_size(12);
     side.add<Text>("Right-click: a new route from its\ncommitted second (Shift: then there).\nZ: hold where it is. Hold C: commit.")
         .text_size(12)
@@ -216,7 +219,8 @@ public:
     // The vault: legendaries found, and what they replaced; a hero takes one between turns.
     about.add<Text>([this] { return std::format("The vault: {}", world.vault.empty() ? "nothing yet (bases, great camps and the deep give legendaries)" : "a click gives it to this hero"); })
         .text_size(13);
-    about.add<Repeat>([this] { return int(world.vault.size()); }, [this](Layout& row, int i) {
+    auto& vault = about.add<ScrollView>().width(fill()).max_height(150); // it grows for as long as the realm goes on
+    vault.add<Repeat>([this] { return int(world.vault.size()); }, [this](Layout& row, int i) {
       row.add<Button>([this, i] {
             if (i >= int(world.vault.size())) return std::string();
             const Owned& o = world.vault[std::size_t(i)];
@@ -228,7 +232,7 @@ public:
           .text_size(12)
           .enabled_when([this] { return growing(); })
           .on_click([this, i] { if (Hero* h = hero_by_id(world, chosen())) take_from_vault(world, *h, i); });
-    });
+    }).width(fill());
     auto& sheet = sheet_box.add<Layout>().spacing(5).width(fill());
     sheet.add<Text>("The smithy is not raised yet: the town (T) raises it.")
         .text_size(13)
@@ -359,6 +363,7 @@ public:
             return std::format("{} ({} points)\n{}", ft.name, ft.cost, ft.says);
           })
           .width(fill())
+          .height(56) // three lines, as some say more
           .text_size(11)
           .enabled_when([this, f] { const Hero* h = chosen_hero(); return h && growing() && may_learn_feat(*h, f); })
           .on_click([this, f] { if (Hero* h = hero_by_id(world, chosen())) learn_feat(*h, f); });

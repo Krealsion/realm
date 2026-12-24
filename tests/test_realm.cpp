@@ -156,3 +156,74 @@ ZEN_TEST("whoever begins is told what to do next, for three turns, and never aga
   ZEN_CHECK(!p.sees("Click the brown one"));
   ZEN_CHECK_SAME(p.trouble(), "");
 }
+
+/// Where a word stands over the edge of what it stands on, or a button over the edge of its panel: a line for each.
+std::string over_the_edge(const Play& p) {
+  std::string out;
+  std::vector<const zen::Mark*> fills;
+  const auto under = [&](zen::Rectangle r, const zen::Mark* itself) { // the smallest one that its left end lies on
+    const zen::Mark* best = nullptr;
+    const zen::Vector2 at{r.x + 1, r.center().y};
+    for (const zen::Mark* f : fills)
+      if (f != itself && f->covers().contains(at) && f->covers().width > r.width * 0.5 && (!itself || f->covers().height > r.height + 1) &&
+          (!best || f->covers().width * f->covers().height < best->covers().width * best->covers().height))
+        best = f;
+    return best;
+  };
+  const auto over = [&](const zen::Mark& m, const zen::Mark* on, const std::string& what) {
+    if (!on) return;
+    const zen::Rectangle r = m.covers(), b = on->covers();
+    if (r.right() > b.right() + 0.5 || r.bottom() > b.bottom() + 0.5) out += std::format("  {} by {:.0f}, {:.0f}\n", what, r.right() - b.right(), r.bottom() - b.bottom());
+  };
+  std::string last;
+  for (const zen::Mark& m : p.marks()) {
+    if (m.clip && *m.clip == Realm::view_box()) continue; // what is drawn in the view ends at its edge
+    if (m.clip) { // in a list that is scrolled: down it may go on, but not across
+      if (m.covers().right() > m.clip->right() + 0.5) out += std::format("  \"{}\" in a list by {:.0f}\n", m.text, m.covers().right() - m.clip->right());
+      continue;
+    }
+    if (m.kind == zen::Mark::Kind::Fill && m.color.alpha > 100 && m.covers().width > 20) {
+      over(m, under(m.covers(), &m), std::format("a box at {:.0f}, {:.0f}", m.covers().x, m.covers().y));
+      fills.push_back(&m);
+    } else if (m.kind == zen::Mark::Kind::Text) {
+      over(m, under(m.covers(), nullptr), "\"" + m.text + "\"");
+    }
+  }
+  return out;
+}
+
+ZEN_TEST("every word stays in its panel, also late in a realm, when the numbers are long") {
+  Play p;
+  realm::World& w = p.realm().world;
+  w.gold = 128450, w.stones = 94210, w.town.timber = 21400, w.town.ore = 18350, w.town.workers = 64, w.town.walls = 38, w.town.archers = 41;
+  w.turn = 1284, w.keep = realm::keep_most(w);
+  for (int n = 0; n < 34; ++n) w.posts.push_back({{100.0 * n, 100}});
+  while (w.heroes.size() < 10) w.heroes.push_back(w.heroes[w.heroes.size() % 4]), w.heroes.back().id = w.next_id++;
+  for (std::size_t i = 0; i < w.heroes.size(); ++i) {
+    realm::Hero& h = w.heroes[i];
+    h.level = 24, h.points = 13, h.exp = 1234;
+    for (int s = 0; s < int(realm::stages().size()); ++s) // the longest name of its class
+      if (realm::stages()[std::size_t(s)].cls == h.cls && std::string(realm::stages()[std::size_t(s)].name).size() > std::string(realm::stages()[std::size_t(realm::stage_of(h))].name).size()) h.stage = s;
+    for (int f = 0; f < int(realm::feats().size()); ++f) h.feats.push_back(f), h.deeds.push_back(f);
+    for (int k = 0; k < int(realm::item_kinds().size()); ++k)
+      if (realm::item_kinds()[std::size_t(k)].legendary && realm::owned_in(h, realm::item_kinds()[std::size_t(k)].slot) < 0) h.items.push_back({k, {0, 1, 2}});
+    h.health = realm::numbers_of(h).health;
+  }
+  for (int k = 0; k < int(realm::item_kinds().size()); ++k) if (realm::item_kinds()[std::size_t(k)].legendary) w.vault.push_back({k, {0, 1, 2}});
+  for (int g = 1; g <= 3; ++g) w.parties.push_back({g, w.heroes[0].at, {w.heroes[0].id, w.heroes[1].id, w.heroes[2].id, w.heroes[3].id}});
+  std::string found;
+  const auto look = [&](const std::string& what) {
+    p.step(3);
+    if (const std::string o = over_the_edge(p); !o.empty()) found += what + ":\n" + o;
+  };
+  look("nobody chosen");
+  for (int h = 0; h < 4; ++h) {
+    p.realm().menu = Realm::no_menu;
+    p.choose(h);
+    look(std::format("hero {}", h));
+    for (const int menu : {Realm::hero_menu, Realm::skills_menu}) p.realm().menu = menu, look(std::format("hero {}, menu {}", h, menu));
+  }
+  p.realm().picked.clear();
+  for (const int menu : {Realm::town_menu, Realm::map_menu, Realm::help_menu}) p.realm().menu = menu, look(std::format("menu {}", menu));
+  ZEN_CHECK_SAME(found, "");
+}
