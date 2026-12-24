@@ -3,7 +3,7 @@
 #   cmake -S . -B build -DWEAVEROS_DIR=<a clone of WeaverOS> -DPARTS_DIR=<a clone of the shared parts>
 #   cmake --build build --config Release --target realm --parallel
 cmake_minimum_required(VERSION 4.2) # as WeaverOS wants it
-project(realm VERSION 1.0.0 LANGUAGES CXX)
+project(realm VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -29,8 +29,8 @@ zen_detail_same_runtime(realm-sim)
 
 living_add_piece_with_parts(realm realm.cpp draw.cpp menus.cpp
   PARTS realm-sim living-timeline-ui
-  ABOUT "Version ${PROJECT_VERSION}. The realm: a keep to hold against enemy bases in turns that you plan, on a wide map. Heroes are given their routes unseen, committed a second at a time, and grow by what they dare."
-  SOURCE "the Git repository realm, which whoever gave you this .zip has; it has no public address yet.")
+  ABOUT "The realm: a keep to hold against enemy bases in turns that you plan, on a wide map. Heroes are given their routes unseen, committed a second at a time, and grow by what they dare."
+  SOURCE "the Git repository realm, which whoever gave you this .zip has. It has no public address yet.")
 
 # Its tests: ctest --test-dir build -C Release -L realm --output-on-failure
 option(REALM_TESTS "The realm's tests, and the program that plays whole realms by a policy" ${PROJECT_IS_TOP_LEVEL})
