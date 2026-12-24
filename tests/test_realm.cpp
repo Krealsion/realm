@@ -112,5 +112,18 @@ ZEN_TEST("while a turn is played again, what was shown last stays, and the play 
     p.step(1);
   }
   ZEN_CHECK(p.realm().shown().tick > tick + 500); // and then the present
+  // New code in a turn that all are committed in: played out at once, it goes on from there, and not before it is there.
+  for (const realm::Hero& h : p.realm().shown().heroes) p.realm().picked.push_back(h.id);
+  p.commit(12), p.settled();
+  p.reload();
+  p.press(zen::Key::Space);
+  const double from = p.realm().play_at;
+  ZEN_CHECK(p.realm().behind && from >= 300);
+  for (int n = 0; p.realm().behind && n < 5000; ++n) {
+    ZEN_CHECK_SAME(p.realm().play_at, from);
+    p.step(1);
+  }
+  p.step(2);
+  ZEN_CHECK(p.realm().playing && p.realm().play_at > from);
   ZEN_CHECK_SAME(p.trouble(), "");
 }
