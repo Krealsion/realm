@@ -3,7 +3,7 @@
 #   cmake -S . -B build -DWEAVEROS_DIR=<a clone of WeaverOS> -DPARTS_DIR=<a clone of the shared parts>
 #   cmake --build build --config Release --target realm --parallel
 cmake_minimum_required(VERSION 4.2) # as WeaverOS wants it
-project(realm VERSION 1.1.0 LANGUAGES CXX)
+project(realm VERSION 1.1.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
