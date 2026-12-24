@@ -29,6 +29,7 @@ add_library(realm-sim STATIC sim.cpp attacks.cpp minds.cpp content.cpp plan.cpp 
 target_include_directories(realm-sim PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(realm-sim PUBLIC zengine living-waves living-tree)
 target_compile_features(realm-sim PUBLIC cxx_std_23)
+set_target_properties(realm-sim PROPERTIES POSITION_INDEPENDENT_CODE ON) # on Linux the piece is a shared library, which takes no other
 zen_detail_same_runtime(realm-sim)
 
 living_add_piece(realm realm.cpp draw.cpp menus.cpp
